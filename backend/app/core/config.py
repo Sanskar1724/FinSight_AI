@@ -73,6 +73,19 @@ class Settings(BaseSettings):
     ai_timeout_seconds: float = 30.0
     ai_max_context_chars: int = 6000
     ai_rate_limit_per_hour: int = 40
+    # Semantic search. "auto" uses the hosted embeddings API when a key is set,
+    # then a local fastembed model if installed, then BM25 keyword search.
+    embedding_provider: str = "auto"  # auto | hosted | local | none
+    embedding_base_url: str = "https://generativelanguage.googleapis.com/v1beta/openai"
+    embedding_api_key: str = ""
+    embedding_model: str = "gemini-embedding-001"
+    embedding_dimensions: int = 768
+    local_embedding_model: str = "BAAI/bge-small-en-v1.5"
+    # Cosine similarity a merchant must reach to count as a match by meaning.
+    semantic_min_similarity: float = 0.62
+    # Floors below which a knowledge article is not shown as a reference.
+    knowledge_min_similarity: float = 0.55
+    knowledge_min_bm25: float = 1.0
     research_max_cases: int = 60
     prompt_version: str = "chat-v1"
     research_prompt_version: str = "research-v1"

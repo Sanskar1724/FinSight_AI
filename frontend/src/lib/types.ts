@@ -658,3 +658,25 @@ export interface StatementImportResult {
   failed: number;
   errors: string[];
 }
+
+export interface SmartSearchHit {
+  id: number;
+  occurred_on: string;
+  merchant: string;
+  category: string;
+  type: TransactionType;
+  amount: number;
+  notes: string | null;
+  score: number;
+  matched_by: string;
+}
+
+export interface SmartSearchResponse {
+  query: string;
+  method: string;
+  total_matches: number;
+  expense_total: number;
+  income_total: number;
+  matched_merchants: string[];
+  hits: SmartSearchHit[];
+}

@@ -149,6 +149,20 @@ AI_MODEL=gpt-4o-mini
 
 The backend sends it the constructed financial context. Review the provider's retention and data-processing terms before enabling it for real user data. Provider failures fall back to the deterministic grounded answer and are surfaced in the response metadata.
 
+## Semantic search (embeddings)
+
+Smart search and knowledge retrieval use dense embeddings when a key is set, and BM25 keyword search otherwise. The default endpoint is Google's free Gemini API, so no model runs inside the 512 MB Render instance:
+
+```dotenv
+EMBEDDING_API_KEY=<free key from Google AI Studio>
+# Optional, these are the defaults:
+EMBEDDING_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai
+EMBEDDING_MODEL=gemini-embedding-001
+EMBEDDING_DIMENSIONS=768
+```
+
+Any OpenAI-compatible `/embeddings` endpoint works. For a private setup on your own machine, `pip install fastembed` and set `EMBEDDING_PROVIDER=local`; it downloads `BAAI/bge-small-en-v1.5` (about 130 MB) and nothing leaves the machine. Vectors are cached in the `embedding_cache` table, so each merchant name or article is embedded once. Merchant names and knowledge articles are sent to the embedding provider; amounts and notes are not.
+
 ## PWA and caching
 
 - The production build generates `manifest.webmanifest`, `sw.js`, and Workbox assets.

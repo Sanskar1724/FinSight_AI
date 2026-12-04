@@ -23,6 +23,8 @@ from app.schemas import (
     CSVPreviewResponse,
     CSVRowPreview,
     MessageResponse,
+    SmartSearchHit,
+    SmartSearchResponse,
     TransactionCreate,
     TransactionOut,
     TransactionPage,
@@ -34,6 +36,7 @@ from app.services.csv_import import import_rows, parse_csv
 from app.services.csv_safety import csv_text
 from app.services.finance import detect_anomalies, q
 from app.services.ledger import as_txn, dec, resolve_category, txns_between
+from app.services.search import search_transactions
 
 from app.services.notifications import (
     clear_anomaly_notifications,
@@ -234,6 +237,42 @@ def suggest_transaction_fields(
         category_id=match.category_id,
         payment_method=match.payment_method,
         account_id=match.account_id,
+    )
+
+
+@router.get("/smart-search", response_model=SmartSearchResponse)
+def smart_search(
+    text: str = Query(alias="q", min_length=2, max_length=120),
+    start: date | None = None,
+    end: date | None = None,
+    limit: int = Query(default=20, ge=1, le=100),
+    user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> SmartSearchResponse:
+    """Search your own transactions by meaning, such as "coffee" or "rides"."""
+    result = search_transactions(db, user.id, text, start=start, end=end, limit=limit)
+    db.commit()  # keep newly cached embeddings
+    return SmartSearchResponse(
+        query=result.query,
+        method=result.method,
+        total_matches=result.total_matches,
+        expense_total=float(result.expense_total),
+        income_total=float(result.income_total),
+        matched_merchants=result.matched_merchants,
+        hits=[
+            SmartSearchHit(
+                id=hit.id,
+                occurred_on=hit.occurred_on,
+                merchant=hit.merchant,
+                category=hit.category,
+                type=hit.type,
+                amount=float(hit.amount),
+                notes=hit.notes,
+                score=hit.score,
+                matched_by=hit.matched_by,
+            )
+            for hit in result.hits
+        ],
     )
 
 

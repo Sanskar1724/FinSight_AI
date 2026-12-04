@@ -81,7 +81,7 @@ SQLAlchemy services and models
 
 1. The intent classifier selects the relevant finance context.
 2. The backend computes current figures from the user's ledger.
-3. Retrieved knowledge-base passages are added when relevant.
+3. Retrieved knowledge-base passages are added when relevant. Retrieval ranks by dense embeddings when a key is configured and by BM25 otherwise (`app/services/search.py`).
 4. The provider receives the question and constructed context.
 5. Responses include evidence and limitations; unsupported claims are avoided.
 6. If no API key is configured or a provider call fails, a deterministic answer grounded in the same context is returned.

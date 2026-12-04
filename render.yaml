@@ -44,3 +44,6 @@ services:
         value: "true"
       - key: ENABLE_SCHEDULER
         value: "true"
+      # Free Gemini API key for semantic search (optional; BM25 is used without it).
+      - key: EMBEDDING_API_KEY
+        sync: false
