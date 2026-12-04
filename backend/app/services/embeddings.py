@@ -21,6 +21,8 @@ import hashlib
 import json
 import logging
 import math
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import lru_cache
 from typing import Sequence
 
@@ -35,6 +37,19 @@ logger = logging.getLogger(__name__)
 
 HOSTED_BATCH_SIZE = 64
 
+# Cleared during a private-mode request, so no text leaves the server for
+# embedding either.
+_hosted_allowed: ContextVar[bool] = ContextVar("hosted_embeddings_allowed", default=True)
+
+
+@contextmanager
+def hosted_embeddings_allowed(allowed: bool):
+    token = _hosted_allowed.set(allowed)
+    try:
+        yield
+    finally:
+        _hosted_allowed.reset(token)
+
 
 def _hosted_key() -> str:
     return (settings.embedding_api_key or "").strip()
@@ -44,7 +59,7 @@ def embedding_backend() -> str:
     choice = (settings.embedding_provider or "auto").lower()
     if choice == "none":
         return "none"
-    if choice in {"auto", "hosted"} and _hosted_key():
+    if choice in {"auto", "hosted"} and _hosted_key() and _hosted_allowed.get():
         return "hosted"
     if choice in {"auto", "local"} and _local_model() is not None:
         return "local"
