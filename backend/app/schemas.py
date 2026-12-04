@@ -803,6 +803,9 @@ class AgentInfo(BaseModel):
     tool_calls: list[ToolCallOut]
     tokens: int
     model_calls: int
+    # How a follow-up was understood, and how many earlier turns were remembered.
+    resolved_question: str | None = None
+    memory_turns: int = 0
 
 
 class EvidenceItem(BaseModel):
