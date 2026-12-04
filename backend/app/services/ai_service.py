@@ -13,7 +13,6 @@ from dataclasses import dataclass, field
 from decimal import Decimal
 from typing import Any
 
-import httpx
 from sqlalchemy.orm import Session
 
 from app.core.config import settings
@@ -58,49 +57,53 @@ class GeneratedAnswer:
 
 
 def ai_status() -> dict[str, Any]:
-    provider = settings.ai_provider.lower()
-    configured = provider in {"openai", "openai-compatible", "compatible"} and bool(
-        settings.ai_api_key.strip()
-    )
+    from app.services.agents.llm import hosted_provider, local_provider
+    from app.services.agents.specialists import SPECIALISTS
+    from app.services.embeddings import embedding_model_name
+
+    hosted = hosted_provider()
+    local = local_provider()
+    configured = hosted is not None
     return {
-        "provider": provider if provider else "deterministic",
-        "model": settings.ai_model if configured else "deterministic-v1",
+        "provider": hosted.name if hosted else "deterministic",
+        "model": hosted.model if hosted else "deterministic-v1",
         "configured": configured,
         "grounded_mode_available": True,
         "fallback_available": True,
+        "local_available": local is not None,
+        "local_model": local.model if local else None,
+        "embedding_model": embedding_model_name(),
+        "specialists": [
+            {"id": item.id, "label": item.label, "description": item.description}
+            for item in SPECIALISTS.values()
+        ],
         "note": (
-            "A hosted AI provider is configured. Retrieved context is sent for explanation only."
+            f"Answers come from a team of specialist agents on {hosted.name} ({hosted.model}). "
+            "Every figure is calculated by FinSight's own tools; the model only chooses tools and explains."
             if configured
-            else "No hosted AI key configured. Answers use the deterministic grounded fallback; "
+            else "No hosted AI key configured. Specialist agents run on the deterministic engine; "
             "all financial calculations remain fully available."
         ),
     }
 
 
 def _call_hosted_llm(system_prompt: str, user_prompt: str) -> tuple[str, str]:
-    base_url = settings.ai_base_url.rstrip("/")
-    endpoint = f"{base_url}/chat/completions"
-    payload = {
-        "model": settings.ai_model,
-        "temperature": 0.2,
-        "max_tokens": 700,
-        "messages": [
+    from app.services.agents.llm import chat, hosted_provider
+
+    provider = hosted_provider()
+    if provider is None:
+        raise ValueError("No hosted AI provider is configured")
+    reply = chat(
+        provider,
+        [
             {"role": "system", "content": system_prompt},
             {"role": "user", "content": user_prompt},
         ],
-    }
-    headers = {
-        "Authorization": f"Bearer {settings.ai_api_key}",
-        "Content-Type": "application/json",
-    }
-    with httpx.Client(timeout=settings.ai_timeout_seconds) as client:
-        response = client.post(endpoint, headers=headers, json=payload)
-        response.raise_for_status()
-        data = response.json()
-    content = data["choices"][0]["message"]["content"]
-    if not isinstance(content, str) or not content.strip():
+        temperature=0.2,
+    )
+    if not reply.content:
         raise ValueError("AI provider returned an empty response")
-    return content.strip(), settings.ai_model
+    return reply.content, provider.model
 
 
 def _system_prompt(mode: str) -> str:

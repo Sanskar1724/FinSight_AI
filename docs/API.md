@@ -113,9 +113,9 @@ List and export filters include `start`, `end`, `type`, `category_id`, `search`,
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/ai/status` | Provider and configuration status. |
+| GET | `/ai/status` | Provider, model, whether a local model is set up for private mode, the embedding model, and the list of specialists. |
 | GET | `/ai/suggestions` | Context-aware suggested prompts. |
-| POST | `/ai/chat` | Ask a grounded question. |
+| POST | `/ai/chat` | Ask a question (`message`, optional `session_id`, optional `privacy_mode`). The response's `agent` object names the specialist, how it was routed, every tool call with its arguments and result, and token use. |
 | GET | `/ai/sessions` | List conversation sessions. |
 | GET | `/ai/sessions/{id}` | Read a conversation. |
 | DELETE | `/ai/sessions/{id}` | Delete a conversation. |

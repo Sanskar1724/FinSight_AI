@@ -47,3 +47,8 @@ services:
       # Free Gemini API key for semantic search (optional; BM25 is used without it).
       - key: EMBEDDING_API_KEY
         sync: false
+      # gemini or groq, with a free key, to run the specialist agents on a real model.
+      - key: AI_PROVIDER
+        value: deterministic
+      - key: AI_API_KEY
+        sync: false
