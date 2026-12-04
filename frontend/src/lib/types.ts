@@ -470,6 +470,8 @@ export interface AgentInfo {
   tool_calls: ToolCallOut[];
   tokens: number;
   model_calls: number;
+  resolved_question?: string | null;
+  memory_turns?: number;
 }
 
 export interface ChatResponse {
