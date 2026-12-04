@@ -147,6 +147,30 @@ class TransactionSuggestion(BaseModel):
     account_id: int | None = None
 
 
+class SmartSearchHit(BaseModel):
+    id: int
+    occurred_on: date
+    merchant: str
+    category: str
+    type: str
+    amount: float
+    notes: str | None
+    score: float
+    matched_by: str
+
+
+class SmartSearchResponse(BaseModel):
+    """Transactions matched by meaning or keywords, with totals over every match."""
+
+    query: str
+    method: str
+    total_matches: int
+    expense_total: float
+    income_total: float
+    matched_merchants: list[str]
+    hits: list[SmartSearchHit]
+
+
 class CSVRowPreview(BaseModel):
     row_number: int
     valid: bool

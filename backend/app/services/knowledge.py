@@ -1,9 +1,9 @@
-"""Local, deterministic vector retrieval for the curated knowledge base.
+"""Retrieval for the curated finance knowledge base.
 
-Embeddings are hashed bag-of-words vectors (256 dimensions) with L2
-normalisation. This keeps RAG fully reproducible and runnable without an
-external embeddings API. Retrieval quality is intentionally modest; the
-research lab documents that limitation instead of overselling it.
+Ranking uses a dense embedding model when one is configured (see
+``app.services.embeddings``) and BM25 otherwise. ``embed_text`` still fills the
+legacy ``embedding_json`` column with hashed bag-of-words vectors so existing
+databases stay valid, but those vectors are no longer used for ranking.
 """
 
 from __future__ import annotations
@@ -18,6 +18,7 @@ from typing import Sequence
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app.core.config import settings
 from app.models import KnowledgeChunk, KnowledgeDocument
 
 DIMENSIONS = 256
@@ -95,8 +96,17 @@ class RetrievedChunk:
 
 
 def retrieve_knowledge(
-    db: Session, query: str, limit: int = 3, min_score: float = 0.015
+    db: Session, query: str, limit: int = 3, min_score: float | None = None
 ) -> list[RetrievedChunk]:
+    """Rank knowledge chunks for a query.
+
+    With a dense embedding model the ranking is cosine similarity; without one
+    it is BM25. ``similarity`` is the dense cosine, or the BM25 score scaled to
+    0..1 against the best chunk. The old hashed word vectors are no longer used
+    for ranking: our FiQA benchmark found them weaker than plain BM25.
+    """
+    from app.services.search import BM25, dense_scores
+
     rows = db.execute(
         select(KnowledgeChunk, KnowledgeDocument)
         .join(KnowledgeDocument, KnowledgeChunk.document_id == KnowledgeDocument.id)
@@ -104,18 +114,21 @@ def retrieve_knowledge(
     ).all()
     if not rows:
         return []
-    query_vector = json.loads(embed_text(query))
+    texts = [f"{document.title}. {chunk.content}" for chunk, document in rows]
+    lexical = BM25(texts).scores(query)
+    dense = dense_scores(db, query, texts)
     scored: list[tuple[float, KnowledgeChunk, KnowledgeDocument]] = []
-    for chunk, document in rows:
-        try:
-            embedding = json.loads(chunk.embedding_json)
-        except json.JSONDecodeError:
-            continue
-        similarity = cosine_similarity(query_vector, embedding)
-        overlap = keyword_overlap(query, chunk.content)
-        score = similarity + 0.35 * overlap
-        if score >= min_score:
-            scored.append((score, chunk, document))
+    if dense is not None:
+        floor = settings.knowledge_min_similarity if min_score is None else min_score
+        for score, (chunk, document) in zip(dense, rows):
+            if score >= floor:
+                scored.append((score, chunk, document))
+    else:
+        top = max(lexical)
+        floor = settings.knowledge_min_bm25 if min_score is None else min_score
+        for score, (chunk, document) in zip(lexical, rows):
+            if score >= floor and top > 0:
+                scored.append((score / top, chunk, document))
     scored.sort(key=lambda item: item[0], reverse=True)
     results: list[RetrievedChunk] = []
     seen_documents: set[int] = set()

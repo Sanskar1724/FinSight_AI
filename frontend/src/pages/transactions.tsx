@@ -11,6 +11,7 @@ import {
   ReceiptText,
   Search,
   SlidersHorizontal,
+  Sparkles,
   Trash2,
   Upload,
   X,
@@ -22,6 +23,7 @@ import { toast } from "sonner";
 import { CategoryIcon } from "@/components/category-icon";
 import { ConfirmDialog } from "@/components/confirm-dialog";
 import { CsvImportDialog } from "@/components/csv-import-dialog";
+import { SmartSearchPanel } from "@/components/smart-search-panel";
 import { StatementImportDialog } from "@/components/statement-import-dialog";
 import { TransactionDialog } from "@/components/transaction-dialog";
 import { Button } from "@/components/ui/button";
@@ -55,6 +57,7 @@ export default function TransactionsPage() {
   const [sort, setSort] = useState("date_desc");
   const [page, setPage] = useState(1);
   const [filtersOpen, setFiltersOpen] = useState(false);
+  const [smartOpen, setSmartOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [csvOpen, setCsvOpen] = useState(false);
   const [statementOpen, setStatementOpen] = useState(false);
@@ -271,6 +274,16 @@ export default function TransactionsPage() {
             <div className="flex items-center gap-2">
               <Button
                 type="button"
+                variant={smartOpen ? "secondary" : "outline"}
+                onClick={() => setSmartOpen((value) => !value)}
+                aria-pressed={smartOpen}
+                title="Search by meaning, such as “coffee” or “rides”"
+              >
+                <Sparkles className="size-4" />
+                Smart
+              </Button>
+              <Button
+                type="button"
                 variant={filtersOpen || activeFilters > 0 ? "secondary" : "outline"}
                 size="default"
                 onClick={() => setFiltersOpen((value) => !value)}
@@ -296,6 +309,8 @@ export default function TransactionsPage() {
               </Select>
             </div>
           </div>
+
+          {smartOpen && <SmartSearchPanel query={debouncedSearch} start={start} end={end} />}
 
           {filtersOpen && (
             <div className="mt-3 grid animate-fade-in gap-3 rounded-xl border border-border/70 bg-secondary/30 p-3 sm:grid-cols-2 lg:grid-cols-4">

@@ -174,6 +174,74 @@ KNOWLEDGE_DOCUMENTS = [
             "than infinite. Build an emergency buffer before optimising investment returns."
         ),
     },
+    {
+        "title": "Income tax regimes in India (FY 2026-27)",
+        "source": "FinSight tax notes, based on Union Budgets 2025 and 2026",
+        "content": (
+            "India has two personal income tax regimes. The new regime is the default. Its slabs for FY 2025-26 and "
+            "FY 2026-27 are: up to 4 lakh nil, 4 to 8 lakh 5%, 8 to 12 lakh 10%, 12 to 16 lakh 15%, 16 to 20 lakh "
+            "20%, 20 to 24 lakh 25%, and above 24 lakh 30%. A rebate makes the tax nil when taxable income is up to "
+            "12 lakh, and salaried people also get a 75,000 standard deduction, so salary up to 12.75 lakh pays no "
+            "tax. Budget 2026 left these slabs unchanged. The old regime keeps deductions such as Section 80C (up to "
+            "1.5 lakh for PPF, EPF, ELSS and life insurance), 80D health insurance and HRA, with slabs of nil to 2.5 "
+            "lakh, 5% to 5 lakh, 20% to 10 lakh and 30% above, a 50,000 standard deduction and a rebate up to 5 lakh. "
+            "A 4% health and education cess applies to the tax in both regimes. Compare both regimes with your own "
+            "deductions before choosing; this is education, not tax advice."
+        ),
+    },
+    {
+        "title": "Mutual funds and SIPs",
+        "source": "FinSight investing notes, based on SEBI and AMFI investor education",
+        "content": (
+            "A mutual fund pools money from many investors and invests it in shares, bonds or both. A systematic "
+            "investment plan (SIP) invests a fixed amount every month, which builds the habit and averages the "
+            "purchase price over time. Direct plans have a lower expense ratio than regular plans because no "
+            "distributor commission is paid, and a small yearly difference compounds over many years. Index funds "
+            "track a market index at low cost. ELSS funds give the old-regime 80C deduction and have a three-year "
+            "lock-in. Equity gains held over a year are long-term and taxed at 12.5% above 1.25 lakh a year; "
+            "short-term equity gains are taxed at 20%. Returns are never guaranteed, past returns do not predict "
+            "future returns, and money needed within three years usually belongs in safer, more liquid options."
+        ),
+    },
+    {
+        "title": "Diversification and risk",
+        "source": "FinSight investing notes",
+        "content": (
+            "Diversification spreads money across asset types, sectors and issuers so that one bad outcome does not "
+            "sink the whole plan. Match each investment to a goal and a time horizon: an emergency fund needs "
+            "safety and quick access, while a goal ten years away can take more equity risk. Avoid putting a large "
+            "share of savings into a single stock, a tip from a social media group, or any product that promises "
+            "fixed high returns. Rebalance once a year back to your chosen mix. FinSight does not recommend specific "
+            "securities; a SEBI-registered investment adviser can give personal advice."
+        ),
+    },
+    {
+        "title": "Common financial scams in India",
+        "source": "FinSight safety notes, based on RBI, I4C and cybercrime.gov.in advisories",
+        "content": (
+            "Common scams follow a pattern of urgency, fear or easy money. In a 'digital arrest' scam, callers pose "
+            "as police, CBI, customs or courier staff and claim a parcel or account is linked to a crime; no real "
+            "agency arrests anyone over a video call or asks for money to clear your name. KYC and electricity-bill "
+            "messages threaten to block an account and send a link or ask you to install a screen-sharing app. "
+            "Investment and trading groups on WhatsApp or Telegram show fake profits and then block withdrawals. "
+            "Task and part-time job scams pay small amounts first and then ask for deposits. Instant loan apps may "
+            "harvest contacts and harass borrowers. UPI collect requests and QR codes are for paying, never for "
+            "receiving money. Never share an OTP, PIN or CVV. If money is lost, call the 1930 cyber crime helpline "
+            "or report at cybercrime.gov.in at once, and report suspected fraud calls on the Sanchar Saathi portal."
+        ),
+    },
+    {
+        "title": "Credit scores and loans",
+        "source": "FinSight credit notes",
+        "content": (
+            "A credit score summarises how reliably you repay credit. In India, bureaus such as CIBIL, Experian, "
+            "Equifax and CRIF High Mark issue scores, and a score above about 750 usually gets better loan terms. "
+            "Paying every EMI and card bill on time matters most, followed by keeping card use well below the limit, "
+            "often under 30%. Too many loan or card applications in a short time lower the score. Check your free "
+            "yearly report from each bureau for errors. Compare loans by total cost, including the interest rate, "
+            "processing fee and prepayment charges, not only the EMI."
+        ),
+    },
 ]
 
 RESEARCH_CASES = [
