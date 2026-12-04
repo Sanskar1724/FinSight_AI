@@ -135,6 +135,7 @@ def chat(
         model_calls=answer.model_calls,
         resolved_question=answer.resolved_question,
         memory_turns=answer.memory_turns,
+        verification=answer.verification,
     )
     assistant_message = AiMessage(
         session_id=session.id,
