@@ -88,6 +88,8 @@ SQLAlchemy services and models
 
 **Memory** (`memory.py`). The last `AI_MEMORY_TURNS` (default 6) question-and-answer pairs of the chat go back to the model as messages; our ConvFinQA benchmark (Part 2, E5) found the plain transcript beats both no memory and a structured ledger. Without a model, a short follow-up such as "and last month?" is rewritten from the previous question and stays with the same specialist.
 
+**Verified badge** (`verify.py`). Every answer is checked two ways: each rupee amount and percentage must trace to a tool result, a calculator result, the question or an engine figure, and for questions the rule-based engine can answer alone, its separately computed headline figure must appear in the answer. The chat shows *Verified* or *Check figures*. Our FinQA benchmark (Part 1, E3) found answers where two methods agree are right far more often.
+
 Providers (`llm.py`) are any OpenAI-compatible endpoint: Gemini or Groq on their free tiers, or a local Ollama model for private mode, where nothing leaves the server (hosted embeddings are switched off too).
 
 ## Grounded AI (deterministic engine)
