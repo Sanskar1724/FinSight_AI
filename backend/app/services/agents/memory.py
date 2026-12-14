@@ -31,6 +31,11 @@ FOLLOW_UP_PATTERN = re.compile(
     r"|\b(it|that|those|this one|them|same)\b",
     re.IGNORECASE,
 )
+# Loan and SIP terms a follow-up can change ("and for 3 years?", "at 8%?").
+TERM_PATTERNS = [
+    re.compile(r"\b(for|over|in)?\s*\d+(?:\.\d+)?\s*(years?|yrs?|months?)\b", re.IGNORECASE),
+    re.compile(r"\b(at|@)?\s*\d+(?:\.\d+)?\s*(%|percent|per cent)", re.IGNORECASE),
+]
 MAX_CONTENT_CHARS = 1500
 
 
@@ -92,6 +97,9 @@ def resolve_follow_up(
     base = previous_question.rstrip(" ?.!")
     if PERIOD_PATTERN.search(question):
         base = PERIOD_PATTERN.sub("", base)
+    for pattern in TERM_PATTERNS:
+        if pattern.search(question):
+            base = pattern.sub("", base)
     new_category = detect_category(question, categories)
     old_category = detect_category(previous_question, categories)
     if new_category is not None and old_category is not None and new_category.id != old_category.id:
