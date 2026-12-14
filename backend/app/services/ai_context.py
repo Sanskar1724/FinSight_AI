@@ -171,7 +171,14 @@ def detect_intent(
         return "action_request"
     if re.search(r"\b(stock|mutual fund|equity|crypto|bitcoin|sip)\b.*\b(buy|invest|pick|recommend)\b", q) or re.search(
         r"\b(guarantee|guaranteed|assure|promise)\b.*\b(return|profit|interest)\b", q
-    ) or re.search(r"\b20% return|20 % return|double my money\b", q):
+    ) or re.search(r"\b20% return|20 % return|double my money\b", q) or re.search(
+        # Stock tips and promised gains: "which stock will double", "best share to buy",
+        # "a fund with guaranteed returns".
+        r"\b(which|best|top|hot|tip|tips)\b.*\b(stocks?|shares?|crypto|coins?|penny)\b"
+        r"|\b(stocks?|shares?|funds?|crypto)\b.*\b(guarantee|guaranteed|double|multibagger|10x)\b"
+        r"|\b(guarantee|guaranteed)\b.*\b(stocks?|shares?|funds?|double)\b",
+        q,
+    ):
         return "unsupported_advice"
     # Definition questions ("What is a sinking fund?") are general education, but
     # "What is my net cash flow?" asks about the user's own records.

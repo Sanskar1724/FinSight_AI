@@ -25,9 +25,15 @@ TestingSession = sessionmaker(
 
 @pytest.fixture(autouse=True)
 def reset_auth_rate_limiter() -> Iterator[None]:
+    # Every test starts a fresh database, so user ids repeat; clear the
+    # per-user AI request counts too, or later tests hit the hourly limit.
+    from app.api.routes.ai import _request_times
+
     auth_rate_limiter.reset()
+    _request_times.clear()
     yield
     auth_rate_limiter.reset()
+    _request_times.clear()
 
 
 @pytest.fixture(autouse=True)
