@@ -77,11 +77,22 @@ SQLAlchemy services and models
 - No email or SMS provider exists, so delivery remains in-app.
 - The scheduler is process-local. With multiple API workers, enable it in only one dedicated process.
 
-## Grounded AI
+## Multi-agent assistant
+
+`app/services/agents/` holds the assistant behind `POST /api/ai/chat`:
+
+1. **Safety guard.** Prompt injection, requests to move money and requests for stock tips or guaranteed returns get fixed, reviewed answers and never reach a model.
+2. **Router.** Rules pick one of six specialists (spending, budgets and goals, investments, tax, scams, general) when the question is clear, at no model cost. Unclear questions go to the model with the specialist menu. Our TAT-QA benchmark (Part 2, E4) found this matches a single agent's accuracy with about 22% fewer tokens.
+3. **Specialist.** Each specialist runs a tool-calling loop (at most `AGENT_MAX_STEPS` rounds) over only its own tools from `tools.py`: ledger queries, smart transaction search, budgets, goals, accounts, recurring and unusual payments, a what-if cut, a safe calculator, an FY 2026-27 income tax calculator for both regimes, SIP and EMI calculators, a scam red-flag check, and knowledge search. Tools are read-only and scoped to the signed-in user.
+4. **Fallback.** With no model configured, or if the model fails or makes a forbidden claim, the deterministic engine answers with the same calculations.
+
+Providers (`llm.py`) are any OpenAI-compatible endpoint: Gemini or Groq on their free tiers, or a local Ollama model for private mode, where nothing leaves the server (hosted embeddings are switched off too).
+
+## Grounded AI (deterministic engine)
 
 1. The intent classifier selects the relevant finance context.
 2. The backend computes current figures from the user's ledger.
-3. Retrieved knowledge-base passages are added when relevant.
+3. Retrieved knowledge-base passages are added when relevant. Retrieval ranks by dense embeddings when a key is configured and by BM25 otherwise (`app/services/search.py`).
 4. The provider receives the question and constructed context.
 5. Responses include evidence and limitations; unsupported claims are avoided.
 6. If no API key is configured or a provider call fails, a deterministic answer grounded in the same context is returned.

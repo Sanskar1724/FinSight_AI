@@ -52,6 +52,7 @@ HttpOnly, SameSite=Lax, and Secure when `COOKIE_SECURE=true` or
 | GET | `/transactions` | Filtered, searched, sorted, paginated ledger. |
 | POST | `/transactions` | Create a transaction. |
 | GET | `/transactions/suggest?merchant=` | Category and payment method last used for a matching merchant (exact, then prefix). |
+| GET | `/transactions/smart-search?q=` | Search your own transactions by meaning and keywords (optional `start`, `end`, `limit`). Returns the top hits plus `total_matches`, `expense_total` and `income_total` summed over every match, and the `method` used (dense embeddings with BM25, or BM25 only). |
 | GET | `/transactions/{id}` | Fetch one transaction. |
 | PATCH | `/transactions/{id}` | Update a transaction. |
 | DELETE | `/transactions/{id}` | Delete a transaction. |
@@ -112,9 +113,9 @@ List and export filters include `start`, `end`, `type`, `category_id`, `search`,
 
 | Method | Path | Purpose |
 | --- | --- | --- |
-| GET | `/ai/status` | Provider and configuration status. |
+| GET | `/ai/status` | Provider, model, whether a local model is set up for private mode, the embedding model, and the list of specialists. |
 | GET | `/ai/suggestions` | Context-aware suggested prompts. |
-| POST | `/ai/chat` | Ask a grounded question. |
+| POST | `/ai/chat` | Ask a question (`message`, optional `session_id`, optional `privacy_mode`). The response's `agent` object names the specialist, how it was routed, every tool call with its arguments and result, and token use. |
 | GET | `/ai/sessions` | List conversation sessions. |
 | GET | `/ai/sessions/{id}` | Read a conversation. |
 | DELETE | `/ai/sessions/{id}` | Delete a conversation. |

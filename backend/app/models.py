@@ -361,9 +361,24 @@ class AiMessage(Base):
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
     provider_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Agent details as JSON: specialist, routing, tool calls, tokens.
+    meta_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     session: Mapped[AiSession] = relationship(back_populates="messages")
+
+
+class EmbeddingCache(Base):
+    """Dense vectors keyed by model and text hash, so each text is embedded once."""
+
+    __tablename__ = "embedding_cache"
+    __table_args__ = (UniqueConstraint("model", "text_hash", name="uq_embedding_cache_model_text"),)
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    model: Mapped[str] = mapped_column(String(160))
+    text_hash: Mapped[str] = mapped_column(String(64))
+    vector_json: Mapped[str] = mapped_column(Text)
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
 
 class KnowledgeDocument(Base):

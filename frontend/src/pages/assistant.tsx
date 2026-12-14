@@ -4,13 +4,16 @@ import {
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
+  Lock,
   MessageSquareText,
+  Route,
   Plus,
   Send,
   ShieldCheck,
   Sparkles,
   Trash2,
   TriangleAlert,
+  Wrench,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { Link } from "react-router-dom";
@@ -27,6 +30,7 @@ import { Textarea } from "@/components/ui/input";
 import { useUrlAction } from "@/hooks/use-url-action";
 import { api, ApiError } from "@/lib/api";
 import type {
+  AgentInfo,
   AIStatus,
   ChatMessage,
   ChatResponse,
@@ -52,7 +56,34 @@ interface UiMessage {
   mode?: string | null;
   providerFallback?: boolean;
   limitations?: string[];
+  agent?: AgentInfo | null;
   createdAt?: string;
+}
+
+const TOOL_LABELS: Record<string, string> = {
+  get_cash_flow: "Cash flow",
+  get_category_spending: "Category spending",
+  get_top_categories: "Top categories",
+  search_my_transactions: "Smart transaction search",
+  get_budgets: "Budgets",
+  get_goals: "Goals",
+  get_accounts: "Accounts and net worth",
+  get_recurring_payments: "Recurring payments",
+  get_unusual_transactions: "Unusual transactions",
+  simulate_category_cut: "What-if cut",
+  calculate: "Calculator",
+  estimate_income_tax: "Tax calculator",
+  sip_calculator: "SIP calculator",
+  loan_emi: "EMI calculator",
+  check_scam_message: "Scam red-flag check",
+  search_knowledge: "Knowledge base",
+};
+
+function argumentSummary(args: Record<string, unknown>) {
+  return Object.entries(args)
+    .filter(([, value]) => value !== null && value !== undefined && value !== "")
+    .map(([key, value]) => `${key.replaceAll("_", " ")}: ${String(value).slice(0, 60)}`)
+    .join(" · ");
 }
 
 const fallbackSuggestions = [
@@ -72,8 +103,48 @@ function fromMessage(message: ChatMessage): UiMessage {
     model: message.model,
     mode: message.mode,
     providerFallback: message.provider_fallback,
+    agent: parseStoredJson<AgentInfo>(message.meta_json),
     createdAt: message.created_at,
   };
+}
+
+function StepsPanel({ agent }: { agent: AgentInfo }) {
+  const steps = agent.tool_calls;
+  return (
+    <details className="group rounded-lg border border-border/70 bg-background/50">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[10px] font-semibold text-muted-foreground">
+        <Route className="size-3 text-violet-600" />
+        {agent.specialist_label} · {steps.length} tool step{steps.length === 1 ? "" : "s"}
+        {agent.tokens > 0 && <span className="font-normal">· {agent.tokens.toLocaleString("en-IN")} tokens</span>}
+        <span className="ml-auto transition-transform group-open:rotate-90">›</span>
+      </summary>
+      <ol className="space-y-1.5 border-t border-border/60 p-2">
+        <li className="flex items-start gap-2 rounded-lg bg-card p-2 text-[10px]">
+          <Route className="mt-0.5 size-3 shrink-0 text-violet-600" />
+          <span>
+            Routed to the <span className="font-semibold">{agent.specialist_label}</span> by {agent.route_method}
+            {agent.privacy_mode && " in private mode"}.
+          </span>
+        </li>
+        {steps.map((step, index) => (
+          <li key={index} className="flex items-start gap-2 rounded-lg bg-card p-2 text-[10px]">
+            <Wrench className={cn("mt-0.5 size-3 shrink-0", step.ok ? "text-emerald-600" : "text-amber-600")} />
+            <div className="min-w-0">
+              <p className="font-semibold">{TOOL_LABELS[step.name] ?? step.name}</p>
+              {argumentSummary(step.arguments) && (
+                <p className="mt-0.5 break-words text-[9px] text-muted-foreground">
+                  {argumentSummary(step.arguments)}
+                </p>
+              )}
+              {!step.ok && typeof step.result.error === "string" && (
+                <p className="mt-0.5 text-[9px] text-amber-700">{step.result.error}</p>
+              )}
+            </div>
+          </li>
+        ))}
+      </ol>
+    </details>
+  );
 }
 
 function AnswerText({ content }: { content: string }) {
@@ -125,20 +196,23 @@ function EvidencePanel({
   fallback,
   limitations,
   model,
+  agent,
 }: {
   evidence?: EvidenceItem[];
   sources?: ChatSource[];
   fallback?: boolean;
   limitations?: string[];
   model?: string | null;
+  agent?: AgentInfo | null;
 }) {
   return (
     <div className="mt-3 space-y-2">
+      {agent && <StepsPanel agent={agent} />}
       {fallback && (
         <div className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-[10px] leading-relaxed text-amber-800">
           <TriangleAlert className="mt-0.5 size-3 shrink-0" />
-          The hosted AI provider was unavailable. This is a deterministic grounded answer calculated
-          directly from your records.
+          The AI model was unavailable. FinSight's on-server engine answered instead, using the same
+          calculations on your records.
         </div>
       )}
 
@@ -227,6 +301,7 @@ export default function AssistantPage() {
   const [historyLoading, setHistoryLoading] = useState(false);
   const [chatError, setChatError] = useState("");
   const [deleting, setDeleting] = useState<ChatSession | null>(null);
+  const [privacyMode, setPrivacyMode] = useState(false);
   const scrollRef = useRef<HTMLDivElement>(null);
 
   const sessionsQuery = useQuery({
@@ -277,6 +352,7 @@ export default function AssistantPage() {
       api.post<ChatResponse>("/ai/chat", {
         message: text,
         session_id: currentSessionId,
+        privacy_mode: privacyMode,
       }),
     onSuccess: (response, text) => {
       setCurrentSessionId(response.session_id);
@@ -292,6 +368,7 @@ export default function AssistantPage() {
           mode: response.mode,
           providerFallback: response.provider_fallback,
           limitations: response.limitations,
+          agent: response.agent,
         },
       ]);
       setChatError("");
@@ -356,12 +433,13 @@ export default function AssistantPage() {
         <div>
           <div className="mb-2 inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-2.5 py-1 text-[10px] font-bold uppercase tracking-[0.12em] text-emerald-700">
             <ShieldCheck className="size-3" />
-            Grounded mode
+            Multi-agent · grounded
           </div>
           <h1 className="text-2xl font-semibold tracking-[-0.035em] sm:text-3xl">AI assistant</h1>
           <p className="mt-1.5 max-w-2xl text-sm leading-relaxed text-muted-foreground">
-            Ask about your money. Answers are calculated from your records first, with evidence you
-            can inspect — or a clear refusal when the data isn’t there.
+            Ask about your money. A team of specialists for spending, budgets, investing, tax and
+            scams answers with calculator and ledger tools, so every figure comes from your records
+            or a calculator, with the steps shown.
           </p>
         </div>
         <Button variant="outline" size="sm" onClick={startNew}>
@@ -452,6 +530,17 @@ export default function AssistantPage() {
               {status?.note ??
                 "FinSight calculates financial facts first. Language generation is optional."}
             </p>
+            {status && status.specialists.length > 0 && (
+              <ul className="mt-3 space-y-1.5">
+                {status.specialists.map((specialist) => (
+                  <li key={specialist.id} className="text-[9px] leading-relaxed text-muted-foreground">
+                    <span className="font-semibold text-foreground">{specialist.label}</span>
+                    {" · "}
+                    {specialist.description}
+                  </li>
+                ))}
+              </ul>
+            )}
             <div className="mt-3 flex items-center gap-1.5 text-[9px] text-muted-foreground">
               <CheckCircle2 className="size-3 text-emerald-600" />
               Evidence linked to its source
@@ -547,9 +636,20 @@ export default function AssistantPage() {
                           <p className="text-[9px] font-bold uppercase tracking-[0.12em] text-muted-foreground">
                             FinSight
                           </p>
-                          {message.mode && (
-                            <span className="rounded bg-secondary px-1.5 py-0.5 text-[8px] font-medium capitalize text-muted-foreground">
-                              {message.mode}
+                          {message.agent ? (
+                            <span className="rounded bg-violet-50 px-1.5 py-0.5 text-[8px] font-semibold text-violet-700 dark:bg-violet-500/10 dark:text-violet-300">
+                              {message.agent.specialist_label}
+                            </span>
+                          ) : (
+                            message.mode && (
+                              <span className="rounded bg-secondary px-1.5 py-0.5 text-[8px] font-medium capitalize text-muted-foreground">
+                                {message.mode}
+                              </span>
+                            )
+                          )}
+                          {message.agent?.privacy_mode && (
+                            <span className="inline-flex items-center gap-0.5 rounded bg-secondary px-1.5 py-0.5 text-[8px] font-medium text-muted-foreground">
+                              <Lock className="size-2.5" /> Private
                             </span>
                           )}
                         </div>
@@ -561,6 +661,7 @@ export default function AssistantPage() {
                             fallback={message.providerFallback}
                             limitations={message.limitations}
                             model={message.model}
+                            agent={message.agent}
                           />
                         </div>
                       </div>
@@ -577,7 +678,7 @@ export default function AssistantPage() {
                           <span className="size-1.5 animate-pulse rounded-full bg-primary/60 [animation-delay:150ms]" />
                           <span className="size-1.5 animate-pulse rounded-full bg-primary/60 [animation-delay:300ms]" />
                         </span>
-                        Reading budgets, transactions, and goals…
+                        Picking a specialist and running the numbers…
                       </div>
                     </div>
                   </div>
@@ -608,16 +709,37 @@ export default function AssistantPage() {
                     send();
                   }
                 }}
-                placeholder="Ask about spending, budgets, goals, recurring payments…"
+                placeholder="Ask about spending, budgets, goals, tax, SIPs or a suspicious message…"
                 maxLength={2000}
                 rows={2}
                 disabled={sendMutation.isPending}
                 className="min-h-[52px] resize-none border-0 bg-transparent px-2.5 py-2 shadow-none focus-visible:border-0 focus-visible:ring-0"
               />
               <div className="flex items-center justify-between gap-2 px-1.5 pb-1">
-                <p className="text-[9px] text-muted-foreground">
-                  Enter to send · Shift+Enter for a new line
-                </p>
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPrivacyMode((value) => !value)}
+                    aria-pressed={privacyMode}
+                    title={
+                      status?.local_available
+                        ? `Private mode uses ${status.local_model ?? "the local model"} on this server. Nothing is sent to an outside AI.`
+                        : "Private mode keeps your data on this server. No local model is set up, so the built-in engine answers."
+                    }
+                    className={cn(
+                      "inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[9px] font-semibold transition-colors",
+                      privacyMode
+                        ? "border-primary/40 bg-primary/10 text-primary"
+                        : "border-border text-muted-foreground hover:text-foreground",
+                    )}
+                  >
+                    <Lock className="size-2.5" />
+                    Private {privacyMode ? "on" : "off"}
+                  </button>
+                  <p className="hidden text-[9px] text-muted-foreground sm:block">
+                    Enter to send · Shift+Enter for a new line
+                  </p>
+                </div>
                 <Button
                   size="icon-sm"
                   onClick={() => send()}
