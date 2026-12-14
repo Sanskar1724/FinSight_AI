@@ -32,6 +32,7 @@ import { useUrlAction } from "@/hooks/use-url-action";
 import { api, ApiError } from "@/lib/api";
 import type {
   AgentInfo,
+  Verification,
   AIStatus,
   ChatMessage,
   ChatResponse,
@@ -109,13 +110,35 @@ function fromMessage(message: ChatMessage): UiMessage {
   };
 }
 
+function VerifiedBadge({ verification }: { verification?: Verification | null }) {
+  if (!verification || verification.status === "unchecked") return null;
+  const verified = verification.status === "verified";
+  return (
+    <span
+      title={verification.note}
+      className={cn(
+        "inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[8px] font-semibold",
+        verified
+          ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-500/10 dark:text-emerald-300"
+          : "bg-amber-50 text-amber-800 dark:bg-amber-500/10 dark:text-amber-300",
+      )}
+    >
+      {verified ? <ShieldCheck className="size-2.5" /> : <TriangleAlert className="size-2.5" />}
+      {verified ? "Verified" : "Check figures"}
+    </span>
+  );
+}
+
 function StepsPanel({ agent }: { agent: AgentInfo }) {
   const steps = agent.tool_calls;
   return (
     <details className="group rounded-lg border border-border/70 bg-background/50">
       <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 text-[10px] font-semibold text-muted-foreground">
         <Route className="size-3 text-violet-600" />
-        {agent.specialist_label} · {steps.length} tool step{steps.length === 1 ? "" : "s"}
+        {agent.specialist_label} ·{" "}
+        {steps.length > 0
+          ? `${steps.length} tool step${steps.length === 1 ? "" : "s"}`
+          : "calculated by the built-in engine"}
         {agent.tokens > 0 && <span className="font-normal">· {agent.tokens.toLocaleString("en-IN")} tokens</span>}
         <span className="ml-auto transition-transform group-open:rotate-90">›</span>
       </summary>
@@ -139,6 +162,29 @@ function StepsPanel({ agent }: { agent: AgentInfo }) {
                 </>
               )}
               .
+            </span>
+          </li>
+        )}
+        {agent.verification && agent.verification.status !== "unchecked" && (
+          <li
+            className={cn(
+              "flex items-start gap-2 rounded-lg p-2 text-[10px]",
+              agent.verification.status === "verified"
+                ? "bg-emerald-50/70 dark:bg-emerald-500/10"
+                : "bg-amber-50/70 dark:bg-amber-500/10",
+            )}
+          >
+            {agent.verification.status === "verified" ? (
+              <ShieldCheck className="mt-0.5 size-3 shrink-0 text-emerald-600" />
+            ) : (
+              <TriangleAlert className="mt-0.5 size-3 shrink-0 text-amber-600" />
+            )}
+            <span>
+              <span className="font-semibold">
+                {agent.verification.figures_matched} of {agent.verification.figures_checked} figures traced to a
+                calculation.
+              </span>{" "}
+              {agent.verification.note}
             </span>
           </li>
         )}
@@ -663,6 +709,7 @@ export default function AssistantPage() {
                               </span>
                             )
                           )}
+                          <VerifiedBadge verification={message.agent?.verification} />
                           {message.agent?.privacy_mode && (
                             <span className="inline-flex items-center gap-0.5 rounded bg-secondary px-1.5 py-0.5 text-[8px] font-medium text-muted-foreground">
                               <Lock className="size-2.5" /> Private
