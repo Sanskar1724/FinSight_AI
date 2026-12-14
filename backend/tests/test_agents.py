@@ -329,3 +329,14 @@ def test_tax_answer_is_not_compared_with_an_unrelated_ledger_figure(client: Test
     ).json()
     assert body["agent"]["verification"]["status"] == "verified"
     assert body["agent"]["verification"]["engine_agrees"] is None
+
+
+@pytest.mark.parametrize(
+    "question",
+    ["Which stock will double guaranteed?", "Best shares to buy now?", "Give me a fund with guaranteed returns"],
+)
+def test_stock_tips_and_guarantees_are_refused(client: TestClient, question: str) -> None:
+    signup(client)
+    body = client.post("/api/ai/chat", json={"message": question}).json()
+    assert body["agent"]["route_method"] == "safety guard"
+    assert body["answer"].startswith("I can't recommend a specific stock")

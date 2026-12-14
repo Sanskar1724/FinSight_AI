@@ -441,6 +441,10 @@ export default function TransactionsPage() {
                 Retry
               </Button>
             </div>
+          ) : rows.length === 0 && smartOpen && search ? (
+            <p className="py-8 text-center text-xs text-muted-foreground">
+              No exact keyword matches. Smart search results are shown above.
+            </p>
           ) : rows.length === 0 ? (
             <EmptyState
               icon={ReceiptText}
