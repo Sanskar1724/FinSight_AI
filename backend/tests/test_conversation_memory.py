@@ -92,3 +92,14 @@ def test_memory_is_limited_to_recent_turns(client: TestClient, hosted_model, mon
     sent = model.requests[-1]["messages"]
     assert len(sent) == 1 + 2 * 2 + 1  # system, two remembered pairs, the new question
     assert body["agent"]["memory_turns"] == 2
+
+
+def test_follow_up_replaces_the_loan_term_and_rate(db) -> None:
+    categories = list(category_map(db).values())
+    emi = "What is the EMI on a 10 lakh loan at 9% for 5 years?"
+    assert resolve_follow_up("And for 3 years?", emi, categories) == (
+        "What is the EMI on a 10 lakh loan at 9% for 3 years?"
+    )
+    assert resolve_follow_up("what about at 8%?", emi, categories) == (
+        "What is the EMI on a 10 lakh loan for 5 years at 8%?"
+    )

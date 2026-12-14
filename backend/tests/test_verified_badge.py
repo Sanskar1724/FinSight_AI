@@ -115,3 +115,12 @@ def test_badge_verifies_a_model_answer_that_matches(client: TestClient, hosted_m
     ).json()
     assert body["agent"]["verification"]["status"] == "verified"
     assert body["agent"]["verification"]["engine_agrees"] is True
+
+
+def test_figures_quoted_from_the_knowledge_base_are_grounded() -> None:
+    source = {"title": "Mutual funds", "snippet": "ELSS has a three-year lock-in; LTCG is 12.5% above 1.25 lakh."}
+    result = verify_answer(
+        "Long-term gains are taxed at 12.5% above 1.25 lakh.", "What is ELSS?", [], None, {},
+        sources=[source],
+    )
+    assert result.status == "verified"

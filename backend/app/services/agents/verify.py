@@ -31,6 +31,13 @@ MONEY_PATTERN = re.compile(
 PERCENT_PATTERN = re.compile(r"(-?\d+(?:\.\d+)?)\s*%")
 NUMBER_PATTERN = re.compile(r"-?\d[\d,]*(?:\.\d+)?")
 
+# Tools that work only from the question's own numbers (tax slabs, EMI and SIP
+# formulas, scam rules, reference text). The engine's ledger headline is about
+# the user's records, so it is not compared against these answers.
+CALCULATOR_TOOLS = frozenset(
+    {"estimate_income_tax", "loan_emi", "sip_calculator", "check_scam_message", "search_knowledge", "calculate"}
+)
+
 # Where the engine keeps its headline figure for each intent it can answer.
 ENGINE_HEADLINES: dict[str, list[tuple[str, str]]] = {
     "category_spending": [("category", "amount")],
@@ -156,6 +163,7 @@ def verify_answer(
     engine_intent: str | None,
     engine_facts: dict[str, Any],
     engine_text: str | None = None,
+    sources: Iterable[dict[str, Any]] = (),
 ) -> Verification:
     figures = extract_figures(answer_text)
     if not figures:
@@ -169,6 +177,9 @@ def verify_answer(
     known.extend(_numbers_in(question))
     if engine_text:
         known.extend(_numbers_in(engine_text))
+    # Figures quoted from the knowledge base trace to a cited source.
+    for source in sources:
+        known.extend(_numbers_in(source.get("snippet")))
 
     unmatched = [f.text for f in figures if not _matches(f, known)]
     result = Verification(
@@ -179,8 +190,8 @@ def verify_answer(
     )
 
     headlines = engine_headline(engine_intent, engine_facts)
-    used_tools = bool(tool_calls)
-    if headlines and used_tools:
+    ledger_tools = [c for c in tool_calls if c.get("name") not in CALCULATOR_TOOLS]
+    if headlines and ledger_tools:
         stated = [f for f in figures if not f.percent]
         result.engine_figure = headlines[0]
         result.engine_agrees = any(
