@@ -118,7 +118,7 @@ AMOUNT_PATTERN = re.compile(
 )
 
 
-def parse_amount(text: str) -> float | None:
+def parse_amount(text: str, minimum: float = 10_000) -> float | None:
     """The largest rupee amount written in a question, e.g. '15 lakh' or '₹9,00,000'."""
     best: float | None = None
     for match in AMOUNT_PATTERN.finditer(text):
@@ -130,7 +130,7 @@ def parse_amount(text: str) -> float | None:
             number *= 10_000_000
         elif unit in {"k", "thousand"}:
             number *= 1_000
-        if number >= 10_000 and (best is None or number > best):
+        if number >= minimum and (best is None or number > best):
             best = number
     return best
 
@@ -163,6 +163,76 @@ def _tax_answer(ctx: agent_tools.ToolContext, question: str) -> str | None:
         f"The {better} regime is lower by {format_inr(result['difference'])}. "
         "Add your 80C, 80D and HRA amounts to compare the old regime properly. "
         "This is an estimate for a resident under 60, not filing advice."
+    )
+
+
+RATE_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)")
+DURATION_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(years?|yrs?|months?)\b", re.IGNORECASE)
+SIP_PATTERN = re.compile(r"\bsip\b|monthly invest|invest .* (a|per|every) month", re.IGNORECASE)
+EMI_PATTERN = re.compile(r"\bemi\b|\bloan\b", re.IGNORECASE)
+
+
+def _duration_months(question: str) -> int | None:
+    match = DURATION_PATTERN.search(question)
+    if not match:
+        return None
+    value = float(match.group(1))
+    return round(value if match.group(2).lower().startswith("month") else value * 12)
+
+
+def _rate(question: str) -> float | None:
+    match = RATE_PATTERN.search(question)
+    return float(match.group(1)) if match else None
+
+
+def _strip_terms(question: str) -> str:
+    """The question without its rate and duration, so they are not read as amounts."""
+    return DURATION_PATTERN.sub(" ", RATE_PATTERN.sub(" ", question))
+
+
+def _emi_answer(ctx: agent_tools.ToolContext, question: str) -> str | None:
+    principal = parse_amount(_strip_terms(question))
+    rate, months = _rate(question), _duration_months(question)
+    if principal is None or rate is None or months is None:
+        return None
+    result = agent_tools.run_tool(
+        ctx, "loan_emi", {"principal": principal, "annual_rate_percent": rate, "months": months}
+    )
+    if "error" in result:
+        return None
+    return (
+        f"For a loan of {format_inr(result['principal'])} at {rate:g}% a year over {months} months, "
+        f"the EMI is {format_inr(result['emi'])} a month. You would pay {format_inr(result['total_paid'])} "
+        f"in all, of which {format_inr(result['total_interest'])} is interest. Compare lenders on the "
+        "processing fee and prepayment charges too, not only the EMI."
+    )
+
+
+def _sip_answer(ctx: agent_tools.ToolContext, question: str) -> str | None:
+    amount = parse_amount(_strip_terms(question), minimum=100)
+    months = _duration_months(question)
+    if amount is None or months is None:
+        return None
+    rate = _rate(question) or 12.0
+    years = months / 12
+    wants_target = re.search(r"\b(need|reach|target|goal|corpus|to get|to have)\b", question, re.IGNORECASE)
+    args: dict[str, Any] = {"annual_return_percent": rate, "years": years}
+    args["target_amount" if wants_target else "monthly_amount"] = amount
+    result = agent_tools.run_tool(ctx, "sip_calculator", args)
+    if "error" in result:
+        return None
+    assumed = f"assuming {rate:g}% a year; real returns go up and down"
+    if wants_target:
+        return (
+            f"To reach {format_inr(result['target_amount'])} in {years:g} years, invest about "
+            f"{format_inr(result['monthly_sip_needed'])} a month ({assumed}). You would put in "
+            f"{format_inr(result['total_invested'])}, and the rest would be returns. Past returns do not "
+            "predict future ones."
+        )
+    return (
+        f"A monthly SIP of {format_inr(result['monthly_amount'])} for {years:g} years could grow to about "
+        f"{format_inr(result['future_value'])} ({assumed}). You would invest "
+        f"{format_inr(result['total_invested'])} yourself. Past returns do not predict future ones."
     )
 
 
@@ -200,6 +270,12 @@ def deterministic_agent_answer(
             return text, None
     if specialist_id == "scams":
         return _scam_answer(ctx, question), None
+    if specialist_id == "investments":
+        text = _sip_answer(ctx, question) if SIP_PATTERN.search(question) else None
+        if text is None and EMI_PATTERN.search(question):
+            text = _emi_answer(ctx, question)
+        if text:
+            return text, None
     context = build_context(db, user, question, today)
     return deterministic_answer(context), context
 
@@ -224,6 +300,7 @@ def run_agent(
         answer.tool_calls,
         answer.intent,
         answer.engine_facts,
+        sources=answer.sources,
     ).as_dict()
     return answer
 
