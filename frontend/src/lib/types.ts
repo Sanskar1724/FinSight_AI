@@ -470,6 +470,19 @@ export interface AgentInfo {
   tool_calls: ToolCallOut[];
   tokens: number;
   model_calls: number;
+  resolved_question?: string | null;
+  memory_turns?: number;
+  verification?: Verification | null;
+}
+
+export interface Verification {
+  status: "verified" | "mismatch" | "unchecked";
+  figures_checked: number;
+  figures_matched: number;
+  unmatched: string[];
+  engine_figure: string | null;
+  engine_agrees: boolean | null;
+  note: string;
 }
 
 export interface ChatResponse {

@@ -296,3 +296,36 @@ def test_tool_context_logs_errors_for_the_model(db) -> None:
     result = run_tool(ctx, "get_category_spending", '{"category": "Spaceships"}')
     assert "Unknown category" in result["error"]
     assert ctx.calls[0].ok is False
+
+
+def test_emi_question_without_a_model_uses_the_emi_tool(client: TestClient) -> None:
+    signup(client)
+    body = client.post(
+        "/api/ai/chat", json={"message": "What is the EMI on a 10 lakh loan at 9% for 5 years?"}
+    ).json()
+    assert body["agent"]["specialist"] == "investments"
+    assert "₹20,758.00" in body["answer"]
+    assert [call["name"] for call in body["agent"]["tool_calls"]] == ["loan_emi"]
+    assert body["agent"]["verification"]["status"] == "verified"
+
+
+def test_sip_questions_without_a_model_use_the_sip_tool(client: TestClient) -> None:
+    signup(client)
+    grow = client.post(
+        "/api/ai/chat", json={"message": "If I do a SIP of 5000 a month for 10 years what will I get?"}
+    ).json()
+    assert "₹11,61,695.00" in grow["answer"] and "12%" in grow["answer"]
+    target = client.post(
+        "/api/ai/chat", json={"message": "How much SIP do I need to reach 50 lakh in 15 years?"}
+    ).json()
+    assert "₹9,909.00" in target["answer"]
+    assert target["agent"]["verification"]["status"] == "verified"
+
+
+def test_tax_answer_is_not_compared_with_an_unrelated_ledger_figure(client: TestClient) -> None:
+    signup(client)
+    body = client.post(
+        "/api/ai/chat", json={"message": "How much tax do I pay on 15 lakh salary under the new regime?"}
+    ).json()
+    assert body["agent"]["verification"]["status"] == "verified"
+    assert body["agent"]["verification"]["engine_agrees"] is None

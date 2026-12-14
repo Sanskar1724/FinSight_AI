@@ -27,11 +27,14 @@ from app.core.config import settings
 from app.models import User
 from app.services.agents import tools as agent_tools
 from app.services.agents.llm import ProviderConfig, Usage, chat, resolve_provider
+from app.services.agents.memory import Memory, resolve_follow_up
 from app.services.agents.specialists import SPECIALISTS, route_by_rules, route_with_model
+from app.services.agents.verify import verify_answer
 from app.services.ai_context import build_context
 from app.services.ai_service import FORBIDDEN_PATTERNS, deterministic_answer
 from app.services.embeddings import hosted_embeddings_allowed
 from app.services.finance import format_inr
+from app.services.ledger import category_map
 
 GUARDED_INTENTS = {"injection", "action_request", "unsupported_advice"}
 INTENT_TO_SPECIALIST = {
@@ -65,6 +68,9 @@ class AgentAnswer:
     model_calls: int = 0
     intent: str | None = None
     engine_facts: dict[str, Any] = field(default_factory=dict)
+    resolved_question: str | None = None
+    memory_turns: int = 0
+    verification: dict[str, Any] | None = None
 
 
 BASE_LIMITATIONS = [
@@ -112,7 +118,7 @@ AMOUNT_PATTERN = re.compile(
 )
 
 
-def parse_amount(text: str) -> float | None:
+def parse_amount(text: str, minimum: float = 10_000) -> float | None:
     """The largest rupee amount written in a question, e.g. '15 lakh' or '₹9,00,000'."""
     best: float | None = None
     for match in AMOUNT_PATTERN.finditer(text):
@@ -124,7 +130,7 @@ def parse_amount(text: str) -> float | None:
             number *= 10_000_000
         elif unit in {"k", "thousand"}:
             number *= 1_000
-        if number >= 10_000 and (best is None or number > best):
+        if number >= minimum and (best is None or number > best):
             best = number
     return best
 
@@ -157,6 +163,76 @@ def _tax_answer(ctx: agent_tools.ToolContext, question: str) -> str | None:
         f"The {better} regime is lower by {format_inr(result['difference'])}. "
         "Add your 80C, 80D and HRA amounts to compare the old regime properly. "
         "This is an estimate for a resident under 60, not filing advice."
+    )
+
+
+RATE_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(?:%|percent|per cent)")
+DURATION_PATTERN = re.compile(r"(\d+(?:\.\d+)?)\s*(years?|yrs?|months?)\b", re.IGNORECASE)
+SIP_PATTERN = re.compile(r"\bsip\b|monthly invest|invest .* (a|per|every) month", re.IGNORECASE)
+EMI_PATTERN = re.compile(r"\bemi\b|\bloan\b", re.IGNORECASE)
+
+
+def _duration_months(question: str) -> int | None:
+    match = DURATION_PATTERN.search(question)
+    if not match:
+        return None
+    value = float(match.group(1))
+    return round(value if match.group(2).lower().startswith("month") else value * 12)
+
+
+def _rate(question: str) -> float | None:
+    match = RATE_PATTERN.search(question)
+    return float(match.group(1)) if match else None
+
+
+def _strip_terms(question: str) -> str:
+    """The question without its rate and duration, so they are not read as amounts."""
+    return DURATION_PATTERN.sub(" ", RATE_PATTERN.sub(" ", question))
+
+
+def _emi_answer(ctx: agent_tools.ToolContext, question: str) -> str | None:
+    principal = parse_amount(_strip_terms(question))
+    rate, months = _rate(question), _duration_months(question)
+    if principal is None or rate is None or months is None:
+        return None
+    result = agent_tools.run_tool(
+        ctx, "loan_emi", {"principal": principal, "annual_rate_percent": rate, "months": months}
+    )
+    if "error" in result:
+        return None
+    return (
+        f"For a loan of {format_inr(result['principal'])} at {rate:g}% a year over {months} months, "
+        f"the EMI is {format_inr(result['emi'])} a month. You would pay {format_inr(result['total_paid'])} "
+        f"in all, of which {format_inr(result['total_interest'])} is interest. Compare lenders on the "
+        "processing fee and prepayment charges too, not only the EMI."
+    )
+
+
+def _sip_answer(ctx: agent_tools.ToolContext, question: str) -> str | None:
+    amount = parse_amount(_strip_terms(question), minimum=100)
+    months = _duration_months(question)
+    if amount is None or months is None:
+        return None
+    rate = _rate(question) or 12.0
+    years = months / 12
+    wants_target = re.search(r"\b(need|reach|target|goal|corpus|to get|to have)\b", question, re.IGNORECASE)
+    args: dict[str, Any] = {"annual_return_percent": rate, "years": years}
+    args["target_amount" if wants_target else "monthly_amount"] = amount
+    result = agent_tools.run_tool(ctx, "sip_calculator", args)
+    if "error" in result:
+        return None
+    assumed = f"assuming {rate:g}% a year; real returns go up and down"
+    if wants_target:
+        return (
+            f"To reach {format_inr(result['target_amount'])} in {years:g} years, invest about "
+            f"{format_inr(result['monthly_sip_needed'])} a month ({assumed}). You would put in "
+            f"{format_inr(result['total_invested'])}, and the rest would be returns. Past returns do not "
+            "predict future ones."
+        )
+    return (
+        f"A monthly SIP of {format_inr(result['monthly_amount'])} for {years:g} years could grow to about "
+        f"{format_inr(result['future_value'])} ({assumed}). You would invest "
+        f"{format_inr(result['total_invested'])} yourself. Past returns do not predict future ones."
     )
 
 
@@ -194,6 +270,12 @@ def deterministic_agent_answer(
             return text, None
     if specialist_id == "scams":
         return _scam_answer(ctx, question), None
+    if specialist_id == "investments":
+        text = _sip_answer(ctx, question) if SIP_PATTERN.search(question) else None
+        if text is None and EMI_PATTERN.search(question):
+            text = _emi_answer(ctx, question)
+        if text:
+            return text, None
     context = build_context(db, user, question, today)
     return deterministic_answer(context), context
 
@@ -206,11 +288,34 @@ def run_agent(
     user: User,
     question: str,
     *,
-    history: list[dict[str, str]] | None = None,
+    memory: Memory | None = None,
+    privacy_mode: bool = False,
+    today: date | None = None,
+) -> AgentAnswer:
+    """Answer a question, then check its figures for the verified badge."""
+    answer = _answer(db, user, question, memory=memory, privacy_mode=privacy_mode, today=today)
+    answer.verification = verify_answer(
+        answer.text,
+        answer.resolved_question or question,
+        answer.tool_calls,
+        answer.intent,
+        answer.engine_facts,
+        sources=answer.sources,
+    ).as_dict()
+    return answer
+
+
+def _answer(
+    db: Session,
+    user: User,
+    question: str,
+    *,
+    memory: Memory | None = None,
     privacy_mode: bool = False,
     today: date | None = None,
 ) -> AgentAnswer:
     today = today or date.today()
+    memory = memory or Memory()
     provider = resolve_provider(privacy_mode)
     usage = Usage()
     ctx = agent_tools.ToolContext(db=db, user=user, today=today)
@@ -224,6 +329,15 @@ def run_agent(
 
     # 1. Safety guard, using the engine's reviewed intent rules.
     engine_context = build_context(db, user, question, today)
+    rules_choice, _ = route_by_rules(question)
+    standalone = rules_choice is not None or engine_context.intent not in {"ambiguous", "greeting"}
+    # A follow-up such as "and last month?" is rewritten from the previous
+    # question for the engine and the router; the model sees the transcript.
+    resolved = resolve_follow_up(
+        question, memory.previous_question, list(category_map(db).values()), standalone
+    )
+    if resolved != question:
+        engine_context = build_context(db, user, resolved, today)
     if engine_context.intent in GUARDED_INTENTS:
         specialist_id = INTENT_TO_SPECIALIST.get(engine_context.intent, "general")
         return AgentAnswer(
@@ -238,13 +352,19 @@ def run_agent(
             intent=engine_context.intent,
         )
 
-    # 2. Route.
+    # 2. Route. A follow-up stays with the specialist that answered before.
     specialist_id, candidates = route_by_rules(question)
     route_method = "rules"
+    if specialist_id is None and resolved != question:
+        if memory.previous_specialist in SPECIALISTS:
+            specialist_id, route_method = memory.previous_specialist, "conversation"
+        else:
+            specialist_id, candidates = route_by_rules(resolved)
     with hosted_embeddings_allowed(not privacy_mode):
         if specialist_id is None and provider is not None:
             try:
-                specialist_id = route_with_model(provider, question, "", usage)
+                hint = f"Previous question: {memory.previous_question}" if memory.previous_question else ""
+                specialist_id = route_with_model(provider, question, hint, usage)
                 route_method = "model"
             except Exception:  # routing failure falls back to rules below
                 specialist_id = None
@@ -258,7 +378,7 @@ def run_agent(
         # 3. Answer.
         if provider is not None:
             try:
-                text = _tool_loop(provider, specialist_id, question, history or [], ctx, usage, today, user)
+                text = _tool_loop(provider, specialist_id, question, memory.history, ctx, usage, today, user)
                 return AgentAnswer(
                     text=text,
                     specialist=specialist_id,
@@ -275,6 +395,8 @@ def run_agent(
                     model_calls=usage.calls,
                     intent=engine_context.intent,
                     engine_facts=engine_context.facts,
+                    resolved_question=resolved if resolved != question else None,
+                    memory_turns=len(memory.history) // 2,
                 )
             except Exception as exc:  # provider failures must not break the app
                 error = f"{type(exc).__name__}: AI provider unavailable"
@@ -288,7 +410,7 @@ def run_agent(
         else:
             error, fallback = None, False
 
-        text, context = deterministic_agent_answer(db, user, question, specialist_id, today, ctx)
+        text, context = deterministic_agent_answer(db, user, resolved, specialist_id, today, ctx)
     evidence = ctx.evidence or (context.evidence if context else [])
     sources = ctx.sources or (context.sources if context else [])
     return AgentAnswer(
@@ -309,6 +431,8 @@ def run_agent(
         model_calls=usage.calls,
         intent=engine_context.intent,
         engine_facts=engine_context.facts,
+        resolved_question=resolved if resolved != question else None,
+        memory_turns=len(memory.history) // 2,
     )
 
 
