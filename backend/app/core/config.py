@@ -66,11 +66,21 @@ class Settings(BaseSettings):
     smtp_use_tls: bool = True
     mail_from: str = "FinSight AI <no-reply@finsight.local>"
     password_reset_minutes: int = 30
+    # deterministic | gemini | groq | openai | compatible. Empty base URL and
+    # model use the provider's free default (see app/services/agents/llm.py).
     ai_provider: str = "deterministic"
-    ai_base_url: str = "https://api.openai.com/v1"
+    ai_base_url: str = ""
     ai_api_key: str = ""
-    ai_model: str = "gpt-4o-mini"
+    ai_model: str = ""
     ai_timeout_seconds: float = 30.0
+    # Privacy mode: a local OpenAI-compatible server such as Ollama, e.g.
+    # http://localhost:11434/v1. Empty disables the local model.
+    local_ai_base_url: str = ""
+    local_ai_api_key: str = ""
+    local_ai_model: str = "qwen2.5:7b-instruct"
+    local_ai_timeout_seconds: float = 120.0
+    # Upper bound on tool-calling rounds per question.
+    agent_max_steps: int = 5
     ai_max_context_chars: int = 6000
     ai_rate_limit_per_hour: int = 40
     # Semantic search. "auto" uses the hosted embeddings API when a key is set,

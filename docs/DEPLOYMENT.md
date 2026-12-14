@@ -138,14 +138,27 @@ With multiple workers, enable the scheduler in exactly one process (for example,
 
 ## AI provider
 
-The default `AI_PROVIDER=deterministic` is self-contained. For an OpenAI-compatible endpoint:
+The default `AI_PROVIDER=deterministic` is self-contained: the specialist agents run on the rule-based engine. To give them a real model, use a free key:
 
 ```dotenv
-AI_PROVIDER=openai
-AI_BASE_URL=https://api.openai.com/v1
+# Google AI Studio key; default model gemini-3.5-flash-lite
+AI_PROVIDER=gemini
 AI_API_KEY=<secret>
-AI_MODEL=gpt-4o-mini
+
+# or Groq; default model openai/gpt-oss-20b
+AI_PROVIDER=groq
+AI_API_KEY=<secret>
+
+# or any OpenAI-compatible endpoint
+AI_PROVIDER=compatible
+AI_BASE_URL=https://example.com/v1
+AI_API_KEY=<secret>
+AI_MODEL=<model>
 ```
+
+`AI_BASE_URL` and `AI_MODEL` are optional for `gemini` and `groq`. The same Gemini key can also be used as `EMBEDDING_API_KEY`.
+
+Private mode uses a local model so no ledger data leaves the server. Run Ollama on the same machine (`ollama pull qwen2.5:7b-instruct`) and set `LOCAL_AI_BASE_URL=http://localhost:11434/v1` (and optionally `LOCAL_AI_MODEL`). This needs far more than Render's free 512 MB, so it is for self-hosting; on Render, private mode answers with the deterministic engine.
 
 The backend sends it the constructed financial context. Review the provider's retention and data-processing terms before enabling it for real user data. Provider failures fall back to the deterministic grounded answer and are surfaced in the response metadata.
 

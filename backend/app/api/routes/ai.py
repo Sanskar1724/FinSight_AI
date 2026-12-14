@@ -14,6 +14,7 @@ from app.core.config import settings
 from app.db.base import get_db, utcnow
 from app.models import AiMessage, AiSession, User
 from app.schemas import (
+    AgentInfo,
     AIStatus,
     ChatMessageOut,
     ChatRequest,
@@ -23,8 +24,10 @@ from app.schemas import (
     MessageResponse,
     SessionDetail,
     SessionOut,
+    ToolCallOut,
 )
-from app.services.ai_service import ai_status, answer_question
+from app.services.agents.orchestrator import run_agent
+from app.services.ai_service import ai_status
 
 router = APIRouter(prefix="/ai", tags=["ai assistant"])
 
@@ -35,11 +38,11 @@ SUGGESTIONS = [
     "How much did I spend on Food & Dining this month?",
     "Which of my budgets are at risk of going over?",
     "Am I on track for my New Laptop goal?",
-    "Where is most of my money going this month?",
-    "Did I make any unusually large purchases recently?",
-    "What recurring payments have you detected?",
+    "How much tax will I pay on a 15 lakh salary, new or old regime?",
+    "A caller says my parcel has drugs and I'm under digital arrest. Is this real?",
+    "If I invest 5,000 a month in a SIP for 10 years at 12%, what could it grow to?",
     "If I cut food spending by 10%, how much could I save over six months?",
-    "Explain how an emergency fund should work.",
+    "What recurring payments have you detected?",
 ]
 
 
@@ -115,36 +118,44 @@ def chat(
     db.add(user_message)
     db.flush()
 
-    context, generated = answer_question(db, user, payload.message, mode="grounded")
+    answer = run_agent(db, user, payload.message.strip(), privacy_mode=payload.privacy_mode)
+    agent = AgentInfo(
+        specialist=answer.specialist,
+        specialist_label=answer.specialist_label,
+        route_method=answer.route_method,
+        privacy_mode=answer.privacy_mode,
+        tool_calls=[ToolCallOut(**call) for call in answer.tool_calls],
+        tokens=answer.tokens,
+        model_calls=answer.model_calls,
+    )
     assistant_message = AiMessage(
         session_id=session.id,
         role="assistant",
-        content=generated.text,
-        evidence_json=json.dumps(context.evidence, ensure_ascii=False),
-        sources_json=json.dumps(context.sources, ensure_ascii=False),
-        model=generated.model,
-        mode=generated.mode,
-        provider_fallback=generated.fallback,
+        content=answer.text,
+        evidence_json=json.dumps(answer.evidence, ensure_ascii=False),
+        sources_json=json.dumps(answer.sources, ensure_ascii=False),
+        model=answer.model,
+        mode="grounded",
+        provider_fallback=answer.fallback,
+        meta_json=agent.model_dump_json(),
     )
     db.add(assistant_message)
     session.updated_at = utcnow()
     db.commit()
     db.refresh(assistant_message)
 
-    limitations = list(generated.limitations)
-    if generated.error:
-        limitations.append("The configured AI provider was unavailable; a deterministic grounded answer is shown.")
     return ChatResponse(
         session_id=session.id,
         message_id=assistant_message.id,
-        answer=generated.text,
-        evidence=[EvidenceItem(**item) for item in context.evidence],
-        sources=[ChatSource(**item) for item in context.sources],
-        provider=generated.provider,
-        model=generated.model,
-        mode=generated.mode,
-        provider_fallback=generated.fallback,
-        limitations=limitations,
+        answer=answer.text,
+        evidence=[EvidenceItem(**item) for item in answer.evidence],
+        sources=[ChatSource(**item) for item in answer.sources],
+        provider=answer.provider,
+        model=answer.model,
+        mode="grounded",
+        provider_fallback=answer.fallback,
+        limitations=answer.limitations,
+        agent=agent,
     )
 
 

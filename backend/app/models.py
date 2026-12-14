@@ -361,6 +361,8 @@ class AiMessage(Base):
     model: Mapped[str | None] = mapped_column(String(120), nullable=True)
     mode: Mapped[str | None] = mapped_column(String(24), nullable=True)
     provider_fallback: Mapped[bool] = mapped_column(Boolean, default=False)
+    # Agent details as JSON: specialist, routing, tool calls, tokens.
+    meta_json: Mapped[str | None] = mapped_column(Text, nullable=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, default=utcnow)
 
     session: Mapped[AiSession] = relationship(back_populates="messages")

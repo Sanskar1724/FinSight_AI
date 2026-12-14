@@ -455,6 +455,23 @@ export interface ChatSource {
   similarity: number;
 }
 
+export interface ToolCallOut {
+  name: string;
+  arguments: Record<string, unknown>;
+  ok: boolean;
+  result: Record<string, unknown>;
+}
+
+export interface AgentInfo {
+  specialist: string;
+  specialist_label: string;
+  route_method: string;
+  privacy_mode: boolean;
+  tool_calls: ToolCallOut[];
+  tokens: number;
+  model_calls: number;
+}
+
 export interface ChatResponse {
   session_id: number;
   message_id: number;
@@ -466,6 +483,7 @@ export interface ChatResponse {
   mode: string;
   provider_fallback: boolean;
   limitations: string[];
+  agent: AgentInfo | null;
 }
 
 export interface ChatMessage {
@@ -477,6 +495,7 @@ export interface ChatMessage {
   model: string | null;
   mode: string | null;
   provider_fallback: boolean;
+  meta_json: string | null;
   created_at: string;
 }
 
@@ -501,6 +520,10 @@ export interface AIStatus {
   grounded_mode_available: boolean;
   fallback_available: boolean;
   note: string;
+  local_available: boolean;
+  local_model: string | null;
+  embedding_model: string | null;
+  specialists: Array<{ id: string; label: string; description: string }>;
 }
 
 export interface ResearchCase {

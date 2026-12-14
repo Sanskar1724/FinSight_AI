@@ -784,6 +784,25 @@ class RecurringFeedbackRequest(BaseModel):
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=2000)
     session_id: int | None = None
+    # Use only the local model (or the on-server engine); nothing leaves the server.
+    privacy_mode: bool = False
+
+
+class ToolCallOut(BaseModel):
+    name: str
+    arguments: dict[str, Any]
+    ok: bool
+    result: dict[str, Any]
+
+
+class AgentInfo(BaseModel):
+    specialist: str
+    specialist_label: str
+    route_method: str
+    privacy_mode: bool
+    tool_calls: list[ToolCallOut]
+    tokens: int
+    model_calls: int
 
 
 class EvidenceItem(BaseModel):
@@ -811,6 +830,7 @@ class ChatMessageOut(ORMModel):
     model: str | None
     mode: str | None
     provider_fallback: bool
+    meta_json: str | None = None
     created_at: datetime
 
 
@@ -825,6 +845,7 @@ class ChatResponse(BaseModel):
     mode: str
     provider_fallback: bool
     limitations: list[str]
+    agent: AgentInfo | None = None
 
 
 class SessionOut(BaseModel):
@@ -841,6 +862,12 @@ class SessionDetail(BaseModel):
     messages: list[ChatMessageOut]
 
 
+class SpecialistOut(BaseModel):
+    id: str
+    label: str
+    description: str
+
+
 class AIStatus(BaseModel):
     provider: str
     model: str
@@ -848,6 +875,10 @@ class AIStatus(BaseModel):
     grounded_mode_available: bool
     fallback_available: bool
     note: str
+    local_available: bool = False
+    local_model: str | None = None
+    embedding_model: str | None = None
+    specialists: list[SpecialistOut] = []
 
 
 # ---------- Research ----------
