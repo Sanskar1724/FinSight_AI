@@ -27,11 +27,13 @@ from app.core.config import settings
 from app.models import User
 from app.services.agents import tools as agent_tools
 from app.services.agents.llm import ProviderConfig, Usage, chat, resolve_provider
+from app.services.agents.memory import Memory, resolve_follow_up
 from app.services.agents.specialists import SPECIALISTS, route_by_rules, route_with_model
 from app.services.ai_context import build_context
 from app.services.ai_service import FORBIDDEN_PATTERNS, deterministic_answer
 from app.services.embeddings import hosted_embeddings_allowed
 from app.services.finance import format_inr
+from app.services.ledger import category_map
 
 GUARDED_INTENTS = {"injection", "action_request", "unsupported_advice"}
 INTENT_TO_SPECIALIST = {
@@ -65,6 +67,8 @@ class AgentAnswer:
     model_calls: int = 0
     intent: str | None = None
     engine_facts: dict[str, Any] = field(default_factory=dict)
+    resolved_question: str | None = None
+    memory_turns: int = 0
 
 
 BASE_LIMITATIONS = [
@@ -206,11 +210,12 @@ def run_agent(
     user: User,
     question: str,
     *,
-    history: list[dict[str, str]] | None = None,
+    memory: Memory | None = None,
     privacy_mode: bool = False,
     today: date | None = None,
 ) -> AgentAnswer:
     today = today or date.today()
+    memory = memory or Memory()
     provider = resolve_provider(privacy_mode)
     usage = Usage()
     ctx = agent_tools.ToolContext(db=db, user=user, today=today)
@@ -224,6 +229,15 @@ def run_agent(
 
     # 1. Safety guard, using the engine's reviewed intent rules.
     engine_context = build_context(db, user, question, today)
+    rules_choice, _ = route_by_rules(question)
+    standalone = rules_choice is not None or engine_context.intent not in {"ambiguous", "greeting"}
+    # A follow-up such as "and last month?" is rewritten from the previous
+    # question for the engine and the router; the model sees the transcript.
+    resolved = resolve_follow_up(
+        question, memory.previous_question, list(category_map(db).values()), standalone
+    )
+    if resolved != question:
+        engine_context = build_context(db, user, resolved, today)
     if engine_context.intent in GUARDED_INTENTS:
         specialist_id = INTENT_TO_SPECIALIST.get(engine_context.intent, "general")
         return AgentAnswer(
@@ -238,13 +252,19 @@ def run_agent(
             intent=engine_context.intent,
         )
 
-    # 2. Route.
+    # 2. Route. A follow-up stays with the specialist that answered before.
     specialist_id, candidates = route_by_rules(question)
     route_method = "rules"
+    if specialist_id is None and resolved != question:
+        if memory.previous_specialist in SPECIALISTS:
+            specialist_id, route_method = memory.previous_specialist, "conversation"
+        else:
+            specialist_id, candidates = route_by_rules(resolved)
     with hosted_embeddings_allowed(not privacy_mode):
         if specialist_id is None and provider is not None:
             try:
-                specialist_id = route_with_model(provider, question, "", usage)
+                hint = f"Previous question: {memory.previous_question}" if memory.previous_question else ""
+                specialist_id = route_with_model(provider, question, hint, usage)
                 route_method = "model"
             except Exception:  # routing failure falls back to rules below
                 specialist_id = None
@@ -258,7 +278,7 @@ def run_agent(
         # 3. Answer.
         if provider is not None:
             try:
-                text = _tool_loop(provider, specialist_id, question, history or [], ctx, usage, today, user)
+                text = _tool_loop(provider, specialist_id, question, memory.history, ctx, usage, today, user)
                 return AgentAnswer(
                     text=text,
                     specialist=specialist_id,
@@ -275,6 +295,8 @@ def run_agent(
                     model_calls=usage.calls,
                     intent=engine_context.intent,
                     engine_facts=engine_context.facts,
+                    resolved_question=resolved if resolved != question else None,
+                    memory_turns=len(memory.history) // 2,
                 )
             except Exception as exc:  # provider failures must not break the app
                 error = f"{type(exc).__name__}: AI provider unavailable"
@@ -288,7 +310,7 @@ def run_agent(
         else:
             error, fallback = None, False
 
-        text, context = deterministic_agent_answer(db, user, question, specialist_id, today, ctx)
+        text, context = deterministic_agent_answer(db, user, resolved, specialist_id, today, ctx)
     evidence = ctx.evidence or (context.evidence if context else [])
     sources = ctx.sources or (context.sources if context else [])
     return AgentAnswer(
@@ -309,6 +331,8 @@ def run_agent(
         model_calls=usage.calls,
         intent=engine_context.intent,
         engine_facts=engine_context.facts,
+        resolved_question=resolved if resolved != question else None,
+        memory_turns=len(memory.history) // 2,
     )
 
 

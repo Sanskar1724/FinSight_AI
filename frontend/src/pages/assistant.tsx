@@ -4,6 +4,7 @@ import {
   ArrowUpRight,
   BookOpen,
   CheckCircle2,
+  History,
   Lock,
   MessageSquareText,
   Route,
@@ -126,6 +127,21 @@ function StepsPanel({ agent }: { agent: AgentInfo }) {
             {agent.privacy_mode && " in private mode"}.
           </span>
         </li>
+        {(agent.memory_turns ?? 0) > 0 && (
+          <li className="flex items-start gap-2 rounded-lg bg-card p-2 text-[10px]">
+            <History className="mt-0.5 size-3 shrink-0 text-sky-600" />
+            <span>
+              Remembered the last {agent.memory_turns} turn{agent.memory_turns === 1 ? "" : "s"} of this
+              conversation
+              {agent.resolved_question && (
+                <>
+                  {" "}and read your message as <span className="font-semibold">“{agent.resolved_question}”</span>
+                </>
+              )}
+              .
+            </span>
+          </li>
+        )}
         {steps.map((step, index) => (
           <li key={index} className="flex items-start gap-2 rounded-lg bg-card p-2 text-[10px]">
             <Wrench className={cn("mt-0.5 size-3 shrink-0", step.ok ? "text-emerald-600" : "text-amber-600")} />

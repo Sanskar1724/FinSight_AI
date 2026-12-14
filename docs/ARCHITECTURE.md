@@ -86,6 +86,8 @@ SQLAlchemy services and models
 3. **Specialist.** Each specialist runs a tool-calling loop (at most `AGENT_MAX_STEPS` rounds) over only its own tools from `tools.py`: ledger queries, smart transaction search, budgets, goals, accounts, recurring and unusual payments, a what-if cut, a safe calculator, an FY 2026-27 income tax calculator for both regimes, SIP and EMI calculators, a scam red-flag check, and knowledge search. Tools are read-only and scoped to the signed-in user.
 4. **Fallback.** With no model configured, or if the model fails or makes a forbidden claim, the deterministic engine answers with the same calculations.
 
+**Memory** (`memory.py`). The last `AI_MEMORY_TURNS` (default 6) question-and-answer pairs of the chat go back to the model as messages; our ConvFinQA benchmark (Part 2, E5) found the plain transcript beats both no memory and a structured ledger. Without a model, a short follow-up such as "and last month?" is rewritten from the previous question and stays with the same specialist.
+
 Providers (`llm.py`) are any OpenAI-compatible endpoint: Gemini or Groq on their free tiers, or a local Ollama model for private mode, where nothing leaves the server (hosted embeddings are switched off too).
 
 ## Grounded AI (deterministic engine)

@@ -26,6 +26,7 @@ from app.schemas import (
     SessionOut,
     ToolCallOut,
 )
+from app.services.agents.memory import Memory, load_memory
 from app.services.agents.orchestrator import run_agent
 from app.services.ai_service import ai_status
 
@@ -104,6 +105,9 @@ def chat(
         )
         if session is None:
             raise HTTPException(status_code=404, detail="Conversation not found")
+    memory = (
+        load_memory(session.messages, settings.ai_memory_turns) if session is not None else Memory()
+    )
     if session is None:
         title = payload.message.strip()[:80]
         session = AiSession(user_id=user.id, title=title or "New conversation")
@@ -118,7 +122,9 @@ def chat(
     db.add(user_message)
     db.flush()
 
-    answer = run_agent(db, user, payload.message.strip(), privacy_mode=payload.privacy_mode)
+    answer = run_agent(
+        db, user, payload.message.strip(), memory=memory, privacy_mode=payload.privacy_mode
+    )
     agent = AgentInfo(
         specialist=answer.specialist,
         specialist_label=answer.specialist_label,
@@ -127,6 +133,8 @@ def chat(
         tool_calls=[ToolCallOut(**call) for call in answer.tool_calls],
         tokens=answer.tokens,
         model_calls=answer.model_calls,
+        resolved_question=answer.resolved_question,
+        memory_turns=answer.memory_turns,
     )
     assistant_message = AiMessage(
         session_id=session.id,
