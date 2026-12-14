@@ -29,6 +29,7 @@ from app.services.agents import tools as agent_tools
 from app.services.agents.llm import ProviderConfig, Usage, chat, resolve_provider
 from app.services.agents.memory import Memory, resolve_follow_up
 from app.services.agents.specialists import SPECIALISTS, route_by_rules, route_with_model
+from app.services.agents.verify import verify_answer
 from app.services.ai_context import build_context
 from app.services.ai_service import FORBIDDEN_PATTERNS, deterministic_answer
 from app.services.embeddings import hosted_embeddings_allowed
@@ -69,6 +70,7 @@ class AgentAnswer:
     engine_facts: dict[str, Any] = field(default_factory=dict)
     resolved_question: str | None = None
     memory_turns: int = 0
+    verification: dict[str, Any] | None = None
 
 
 BASE_LIMITATIONS = [
@@ -206,6 +208,27 @@ def deterministic_agent_answer(
 
 
 def run_agent(
+    db: Session,
+    user: User,
+    question: str,
+    *,
+    memory: Memory | None = None,
+    privacy_mode: bool = False,
+    today: date | None = None,
+) -> AgentAnswer:
+    """Answer a question, then check its figures for the verified badge."""
+    answer = _answer(db, user, question, memory=memory, privacy_mode=privacy_mode, today=today)
+    answer.verification = verify_answer(
+        answer.text,
+        answer.resolved_question or question,
+        answer.tool_calls,
+        answer.intent,
+        answer.engine_facts,
+    ).as_dict()
+    return answer
+
+
+def _answer(
     db: Session,
     user: User,
     question: str,

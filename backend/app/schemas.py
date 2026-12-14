@@ -806,6 +806,8 @@ class AgentInfo(BaseModel):
     # How a follow-up was understood, and how many earlier turns were remembered.
     resolved_question: str | None = None
     memory_turns: int = 0
+    # The verified badge: status is verified, mismatch or unchecked.
+    verification: dict[str, Any] | None = None
 
 
 class EvidenceItem(BaseModel):
