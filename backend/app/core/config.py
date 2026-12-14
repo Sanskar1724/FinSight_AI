@@ -81,6 +81,8 @@ class Settings(BaseSettings):
     local_ai_timeout_seconds: float = 120.0
     # Upper bound on tool-calling rounds per question.
     agent_max_steps: int = 5
+    # Earlier question-and-answer pairs fed back to the assistant each turn.
+    ai_memory_turns: int = 6
     ai_max_context_chars: int = 6000
     ai_rate_limit_per_hour: int = 40
     # Semantic search. "auto" uses the hosted embeddings API when a key is set,
